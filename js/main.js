@@ -554,6 +554,7 @@ function beginRace(race, wrecks, spectate) {
     S.player.maxZ = S.player.z + 40; // can't reverse away behind the start
     S.player.slopeAt = elevSlope; // [elev] gravity on real grades
     S.player.curvatureAt = (z) => world.road?.curvAt(zToKm(z)) || 0; // [road] signed real M-2 curve load for body roll
+    S.player.curveSpeedAt = (z) => world.road?.curveSpeedAt(zToKm(z)) || 31.5; // [road] gentle speed reduction for surveyed tighter bends
     S.player.onPave = (x, z) => rest.onPave(x, z); // [free]
     if (!drag) fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest] no fuel/rest stops in drag
     else fuel.end();

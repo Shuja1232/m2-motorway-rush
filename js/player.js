@@ -111,6 +111,10 @@ export class Player {
     // [damage] a battered car loses top speed, pick-up and tracks crooked
     const dm = this.dmg || 0, dmTop = 1 - 0.34 * Math.pow(dm, 1.3), dmAcc = 1 - 0.42 * dm;
     const top = s.top * dmTop * (nitroOn ? s.nitroTop : 1);
+    // Surveyed M-2 curves: ease the target speed down before tighter bends, then release it
+    // smoothly afterwards. This is a speed target, not an artificial steering correction.
+    const curveTop = this.curveSpeedAt ? this.curveSpeedAt(this.z) : top;
+    const roadTop = Math.min(top, curveTop);
     // [free] service areas: leave lane-mode once off the carriageway, come back when rejoining it pointing forward
     const inArea = this.freeZone ? this.freeZone(this.z) : false;
     if (this.alwaysFree) { if (!this.free) this._enterFree(); } // [city] free roam: real steering everywhere
@@ -121,8 +125,8 @@ export class Player {
     if (this.revGear || this.reversing) return this._reverseUpdate(dt, inp, dm);
     const v = this.speed;
     let a = 0;
-    if (inp.throttle > 0) a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(v / top, 2.2)) * inp.throttle;
-    if (v > top) a -= (v - top) * 0.6;
+    if (inp.throttle > 0) a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(v / roadTop, 2.2)) * inp.throttle;
+    if (v > roadTop) a -= (v - roadTop) * 0.6;
     a -= 0.25 + v * v * 0.00012;
     if (this.slopeAt) a -= 9.81 * this.slopeAt(this.z) * (v > 0.3 || inp.throttle > 0 ? 1 : 0); // [elev] uphill slows, downhill pulls
     if (inp.brake > 0) a -= s.brake * inp.brake;
