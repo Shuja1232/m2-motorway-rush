@@ -864,10 +864,13 @@ export class World {
         [-0.12, 0.00], [-0.12, 0.11], [-0.075, 0.20],
         [0.075, 0.20], [0.12, 0.11], [0.12, 0.00],
       ];
-      const P = [], I = [];
+      const P = [], U = [], I = [];
       for (let j = 0; j <= SEG; j++) {
         const z = -LEN / 2 + (LEN * j) / SEG;
-        for (const [x, y] of profile) P.push(x, y, z);
+        for (const [x, y] of profile) {
+          P.push(x, y, z);
+          U.push((z + LEN / 2) / 1.5, y / 0.2);
+        }
       }
       const n = profile.length;
       for (let j = 0; j < SEG; j++) {
@@ -878,6 +881,7 @@ export class World {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
       g.setIndex(I);
       g.computeVertexNormals();
       return g;
