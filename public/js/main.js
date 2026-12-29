@@ -199,8 +199,9 @@ let preview = null;
 function makePreview() {
   removePreview();
   const spec = PLAYER_VEHICLES[profile.vehicle];
-  const v = makeVehicle(spec.model, profile.color, { hd: true }); // [cars]
-  if (!hdKey(spec.model)) loadHd(spec.model).then((ok) => ok && S.attract && PLAYER_VEHICLES[profile.vehicle]?.model === spec.model && makePreview()); // swap in the detailed car when it arrives
+  // High-detail showroom copies add another large GLB + texture set; use the base car on touch devices.
+  const v = makeVehicle(spec.model, profile.color, { hd: !TOUCH }); // [cars]
+  if (!TOUCH && !hdKey(spec.model)) loadHd(spec.model).then((ok) => ok && S.attract && PLAYER_VEHICLES[profile.vehicle]?.model === spec.model && makePreview()); // desktop showroom detail
   Tune.applyLooks(v, profile.vehicle, Tune.tuneOf(profile), profile.color);
   setPlate(v, profile.plate); // [plates]
   if (spec.kind === 'bike') createRiderPivot(v, spec.model === 'bike1000' || spec.model === 'h2rr', profile.color);
@@ -1973,9 +1974,12 @@ showMenu();
   } catch (e) { console.warn('[road] profile unavailable, using the fallback curve', e.message); }
   const coreP = People.loadPeople('core'); // [people] background, ~4.5 MB core then the rest
   // On touch devices, do not launch a second shader warm-up while the first one is still settling.
-  coreP.then(() => setTimeout(() => People.loadPeople('more').then(() => {
-    if (!TOUCH) return warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: false });
-  }), 3000)); // [render] late people: desktop-only warm-up
+  // The optional "more" character pack is ~20 MB compressed and uploads many skinned
+  // textures at once. On iOS Safari that delayed GPU upload can push the tab over its
+  // memory ceiling after the game has already started. Keep mobile on the core pack.
+  if (!TOUCH) coreP.then(() => setTimeout(() => People.loadPeople('more').then(() => {
+    return warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: false });
+  }), 3000)); // [render] desktop-only character expansion
   startAttract();
   requestAnimationFrame(frame);
   // Compiling every traffic/player vehicle at once causes a large GPU-memory spike in iPad Safari.
