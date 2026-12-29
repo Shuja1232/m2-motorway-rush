@@ -13,13 +13,21 @@ export function initInput(onKey) {
     if (GAME_KEYS.has(e.code)) e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('blur', () => {
+    keys.clear();
+    // A phone call, app switch or browser gesture can interrupt a held pointer.
+    // Clear every touch control so throttle/brake/steering can never remain stuck.
+    for (const k of Object.keys(touch)) touch[k] = false;
+    document.querySelectorAll('[data-touch].on').forEach((el) => el.classList.remove('on'));
+  });
   document.querySelectorAll('[data-touch]').forEach((el) => {
     const k = el.dataset.touch;
     const on = (e) => {
       e.preventDefault();
       touch[k] = true;
       el.classList.add('on');
+      // Keep receiving pointerup even if the finger slides outside the button.
+      try { el.setPointerCapture(e.pointerId); } catch {}
       onKey('touch');
     };
     const off = (e) => {
@@ -30,7 +38,7 @@ export function initInput(onKey) {
     el.addEventListener('pointerdown', on);
     el.addEventListener('pointerup', off);
     el.addEventListener('pointercancel', off);
-    el.addEventListener('pointerleave', off);
+    el.addEventListener('lostpointercapture', off);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 }
