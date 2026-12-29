@@ -155,11 +155,19 @@ export class Player {
     this.onShoulder = this.x < -13.6;
 
     this.yaw = -Math.atan2(this.vx, Math.max(this.speed, 4)) * 0.9;
-    const leanT = this.isHorse ? clamp(-this.vx * 0.028, -0.14, 0.14) : this.isBike ? clamp(-this.vx * 0.075, -0.6, 0.6) : clamp(this.vx * 0.012, -0.06, 0.06);
+    const steerLean = this.isHorse ? clamp(-this.vx * 0.028, -0.14, 0.14) : this.isBike ? clamp(-this.vx * 0.075, -0.6, 0.6) : clamp(this.vx * 0.012, -0.06, 0.06);
+    // Real M-2 curve load: at speed the body leans slightly away from the bend, using
+    // the profile's signed curvature (1/m). Keep cars subtle; bikes lean more naturally.
+    const curve = this.curvatureAt ? this.curvatureAt(this.z) : 0;
+    const lateralG = Math.min(1.5, this.speed * this.speed * Math.abs(curve) / 9.81);
+    const curveLean = -Math.sign(curve) * lateralG * (this.isBike ? 0.24 : this.isHorse ? 0.035 : 0.055);
+    const leanT = clamp(steerLean + curveLean, this.isBike ? -0.65 : -0.12, this.isBike ? 0.65 : 0.12);
     this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
-    let pitchT = 0;
-    if (inp.brake > 0 && this.speed > 5) pitchT = this.isBike ? -0.04 : -0.025;
-    else if (inp.throttle > 0 && a > 2) pitchT = this.isBike && nitroOn ? 0.16 : 0.015;
+    // Align the car body with the actual uphill/downhill grade; brake/throttle pitch is additive.
+    const roadPitch = this.slopeAt ? clamp(Math.atan(this.slopeAt(this.z)), -0.14, 0.14) : 0;
+    let pitchT = roadPitch;
+    if (inp.brake > 0 && this.speed > 5) pitchT -= this.isBike ? 0.04 : 0.025;
+    else if (inp.throttle > 0 && a > 2) pitchT += this.isBike && nitroOn ? 0.16 : 0.015;
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 5);
     this.braking = inp.brake > 0 && this.speed > 6;
     this.reversing = false;
@@ -286,11 +294,15 @@ export class Player {
     this.reversing = v < -0.3;
     this.rumble = 0;
     this.onShoulder = false;
-    const leanT = this.isBike ? clamp(delta * v * 0.05, -0.5, 0.5) : this.isHorse ? clamp(delta * v * 0.02, -0.12, 0.12) : clamp(-delta * v * 0.004, -0.05, 0.05);
-    this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
-    let pitchT = 0;
-    if (inp.brake > 0 && v > 3) pitchT = this.isBike ? -0.04 : -0.025;
-    else if (inp.throttle > 0 && a > 2) pitchT = 0.015;
+    const steerLean = this.isBike ? clamp(delta * v * 0.05, -0.5, 0.5) : this.isHorse ? clamp(delta * v * 0.02, -0.12, 0.12) : clamp(-delta * v * 0.004, -0.05, 0.05);
+    const curve = this.curvatureAt ? this.curvatureAt(this.z) : 0;
+    const lateralG = Math.min(1.5, v * v * Math.abs(curve) / 9.81);
+    const curveLean = -Math.sign(curve) * lateralG * (this.isBike ? 0.24 : this.isHorse ? 0.035 : 0.055);
+    this.lean += (clamp(steerLean + curveLean, -0.65, 0.65) - this.lean) * Math.min(1, dt * 8);
+    const roadPitch = this.slopeAt ? clamp(Math.atan(this.slopeAt(this.z)), -0.14, 0.14) : 0;
+    let pitchT = roadPitch;
+    if (inp.brake > 0 && v > 3) pitchT -= this.isBike ? 0.04 : 0.025;
+    else if (inp.throttle > 0 && a > 2) pitchT += 0.015;
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 5);
     this.braking = (inp.brake > 0 && v > 0.3) || (inp.throttle > 0 && v < -0.3);
     this._tail(dt, inp, dm);

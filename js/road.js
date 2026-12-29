@@ -7,7 +7,7 @@ import { KM, RAIL_X, LINE_X, RIVERS, PLACES, kmToZ, limitFor } from './config.js
 import { areaAt as restAreaAt } from './restlayout.js'; // [rest]
 
 // hScale / vScale of the visual bend (1 = real curve radius / real grade). Tuned by eye at 1:10 compression.
-export const ROAD_BEND = { h: 1.4, v: 1.5, grade: 1 / 4000 }; // grade term kept small: big values lifted the far road into the sky
+export const ROAD_BEND = { h: 1.75, v: 1.5, grade: 1 / 4000 }; // grade term kept small: big values lifted the far road into the sky
 
 const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
