@@ -706,7 +706,7 @@ function rearMirror() {
     mirror.el.id = 'rear-mirror';
     mirror.el.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:5;pointer-events:none;border:4px solid #15171a;top:36px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.15);display:none';
     document.body.appendChild(mirror.el);
-    mirror.rt = new THREE.WebGLRenderTarget(640, 188, { samples: 0 });
+    mirror.rt = new THREE.WebGLRenderTarget(TOUCH ? 320 : 640, TOUCH ? 94 : 188, { samples: 0 });
     // flipped left-right like a real mirror (UVs reversed; no negative scale, so no culling surprises)
     const g = new THREE.PlaneGeometry(2, 2), uv = g.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
@@ -719,7 +719,7 @@ function rearMirror() {
   const W = innerWidth, w = Math.round(Math.min(320, W * 0.2)), h = Math.round(w / 3.6), x = Math.round((W - w) / 2), y = 40;
   mirror.el.style.width = w + 'px';
   mirror.el.style.height = h + 'px';
-  if (mirror.n++ % 2 === 0) { // the world behind, every other frame
+  if (mirror.n++ % (TOUCH ? 4 : 2) === 0) { // mobile renders the rear mirror less often to save GPU time
     const c = mirror.cam, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hgt = (p.view.h || 1.4) + 0.35;
     c.position.set(p.x, hgt, p.z);
     c.lookAt(p.x - fx * 40, hgt - 1.1, p.z - fz * 40);
