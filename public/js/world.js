@@ -738,6 +738,13 @@ export class World {
     this.terrain = new Terrain(this.scene, {
       groundHQ: !TOUCH,
       groundCut: true,
+      // Progressive Salt Range reveal: extend the DEM horizon so Kallar Kahar's
+      // distant ridgelines appear before the road reaches the climb. Touch devices
+      // use a shorter streaming window to protect Safari memory and frame time.
+      ahead: TOUCH ? 4600 : 6200,
+      behind: 450,
+      lod: [1500, TOUCH ? 2800 : 3400],
+      mountainFar: TOUCH ? 4400 : 6000,
       gameToReal: (g) => g, // [road] world is laid out on real M-2 km now: identity mapping
       textures: { dirt: U.tDirt, grass: U.tGrass, dry: U.tDry, soil: U.tSoil, farm, barren },
     });
