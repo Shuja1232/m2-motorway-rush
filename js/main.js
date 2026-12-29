@@ -43,11 +43,23 @@ const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
 // ------------------------------------------------------------------ renderer & scene
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
-// Graphics setting: auto adapts to the frame rate; the others are fixed. [max pixel ratio, render pipeline]
-const GFX = { auto: [TOUCH ? 1.5 : 2, null], low: [1, 'min'], medium: [1.5, 'low'], high: [2, 'high'], ultra: [2.5, 'high'] };
+// Graphics presets use a pixel budget as well as a DPR ceiling. This keeps the
+// HDR/depth/AO buffers inside a sensible memory budget on iPad Safari.
+const GFX = {
+  auto:    [TOUCH ? 1.5 : 2, null, 3200000],
+  low:     [1, 'min', 1600000],
+  medium:  [1.5, 'low', 3000000],
+  high:    [2, 'high', 4200000],
+  ultra:   [2.5, 'ultra', 5200000],
+  extreme: [2.75, 'extreme', 6200000],
+};
 let gfx = 'auto';
 try { if (GFX[localStorage.getItem('m2-gfx')]) gfx = localStorage.getItem('m2-gfx'); } catch {}
-const maxRatio = () => Math.min(devicePixelRatio || 1, GFX[gfx][0]);
+const maxRatio = () => {
+  const dpr = devicePixelRatio || 1;
+  const budgetRatio = Math.sqrt(GFX[gfx][2] / Math.max(1, innerWidth * innerHeight));
+  return Math.max(0.75, Math.min(dpr, GFX[gfx][0], budgetRatio));
+};
 let pixelRatio = maxRatio();
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -63,7 +75,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-installShadowTagging(); // [render] lit meshes receive / vehicles cast sun shadows
+installShadowTagging(renderer); // [render] lit meshes receive / vehicles cast sun shadows; texture filtering is capped for mobile GPUs
 const world = new World(scene, renderer);
 const grass = new Grass(scene, { rivers: RIVER_U, rest: RAIL_GAPS, touch: TOUCH }); // [scenery] roadside grass
 const fx = new PostFX(renderer, scene, camera, { touch: TOUCH }); // [render] AA, AO, bloom, grade, shadows
@@ -1936,7 +1948,7 @@ function perf(rdt) {
     pixelRatio = Math.max(1, pixelRatio - 0.25);
     renderer.setPixelRatio(pixelRatio);
     resize();
-  } else if (!document.hidden && S.race && fx.slow(fps)) perfAcc = perfN = 0; // [render] then drop AO/MSAA, then the whole pipeline
+  } else if (!document.hidden && S.race && gfx === 'auto' && fx.slow(fps)) perfAcc = perfN = 0; // [render] only AUTO adapts; manual presets remain selected
 }
 
 // ------------------------------------------------------------------ boot

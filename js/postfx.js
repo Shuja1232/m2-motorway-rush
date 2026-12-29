@@ -167,6 +167,16 @@ void main() {
   gl_FragColor = vec4(clamp(v, 0.0, 1.0), 1.0);
 }`;
 
+// Fixed quality tiers. The high tier preserves the original look; Ultra and
+// Extreme add real render-buffer, shadow and grading upgrades (not just a label).
+const QUALITY = {
+  min:     { ao: 0, bloom: 1, contrast: 1, sat: 1 },
+  low:     { ao: 0, bloom: 1, contrast: 1, sat: 1 },
+  high:    { ao: 1, bloom: 1, contrast: 1, sat: 1 },
+  ultra:   { ao: 1.08, bloom: 1.12, contrast: 1.045, sat: 1.035 },
+  extreme: { ao: 1.16, bloom: 1.22, contrast: 1.075, sat: 1.06 },
+};
+
 const NO_FOG = null;
 
 export class PostFX {
@@ -180,6 +190,7 @@ export class PostFX {
     this.target = { ...GRADE.day };
     this.size = new THREE.Vector2();
     this.quality = opts.quality || (this.touch ? 'low' : 'high');
+    this.visual = QUALITY[this.quality] || QUALITY.low;
     this.lastQ = null;
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -247,24 +258,25 @@ export class PostFX {
     this.uni.res.value.set(W, H);
     this.uni.full.value.set(W, H);
     if (q === 'min') return;
-    const msaa = q === 'high' ? 4 : 0;
+    const premium = q === 'high' || q === 'ultra' || q === 'extreme';
+    const msaa = premium ? 4 : 0;
     const depth = new THREE.DepthTexture(W, H);
     depth.type = THREE.FloatType; // 32-bit float depth: 24-bit steps made the AO band the flat road (dark stripes across the lanes)
     depth.minFilter = depth.magFilter = THREE.NearestFilter;
     this.rtScene = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: msaa, depthTexture: depth, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.depthTex = depth;
-    this.aoOn = q === 'high';
+    this.aoOn = premium;
     const half = (w, h, type = THREE.HalfFloatType) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     if (this.aoOn) {
       this.rtAO = half(W / 2, H / 2);
       this.rtAO2 = half(W / 2, H / 2);
     }
-    this.bloomN = q === 'high' ? 5 : 4;
+    this.bloomN = q === 'extreme' ? 6 : q === 'ultra' ? 6 : q === 'high' ? 5 : 4;
     this.rtB = [];
     for (let i = 0; i < this.bloomN; i++) this.rtB.push(half(W / 2 ** (i + 1), H / 2 ** (i + 1)));
     if (q === 'low') this.rtLdr = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.fxaaU.resolution.value.set(1 / W, 1 / H);
-    this.shadowSize(q === 'high' ? 2048 : 1024);
+    this.shadowSize(q === 'extreme' ? 3072 : q === 'ultra' ? 2560 : q === 'high' ? 2048 : 1024);
   }
   _free() {
     for (const t of [this.rtScene, this.rtAO, this.rtAO2, this.rtLdr, ...(this.rtB || [])]) t?.dispose();
@@ -274,10 +286,13 @@ export class PostFX {
   }
 
   setQuality(q) {
-    if (q === this.quality) return;
+    if (!QUALITY[q]) q = 'low';
+    if (q === this.quality) { this.visual = QUALITY[q]; return; }
     this.quality = q;
+    this.visual = QUALITY[q];
     this.shadowsOn = q !== 'min';
-    if (q === 'min') this._free(), (this.lastQ = null);
+    this.lastQ = null; // force render targets and shadow budget to be rebuilt on the next frame
+    if (q === 'min') this._free();
   }
   // called every 4 s with the measured fps; two slow windows in a row step the quality down
   slow(fps) {
@@ -416,7 +431,13 @@ export class PostFX {
     for (const key of ['contrast', 'sat', 'vig', 'bloom', 'th', 'knee', 'ao', 'lift']) g[key] += (tg[key] - g[key]) * k;
     for (let i = 0; i < 3; i++) g.tint[i] += (tg.tint[i] - g.tint[i]) * k;
     const cu = this.cu;
-    cu.uBloom.value = g.bloom; cu.uAO.value = g.ao; cu.uVig.value = g.vig; cu.uContrast.value = g.contrast; cu.uSat.value = g.sat; cu.uLift.value = g.lift;
+    const vp = this.visual || QUALITY[this.quality] || QUALITY.low;
+    cu.uBloom.value = g.bloom * vp.bloom;
+    cu.uAO.value = Math.min(1.2, g.ao * vp.ao);
+    cu.uVig.value = g.vig;
+    cu.uContrast.value = g.contrast * vp.contrast;
+    cu.uSat.value = g.sat * vp.sat;
+    cu.uLift.value = g.lift;
     cu.uTint.value.set(g.tint[0], g.tint[1], g.tint[2]);
 
     const U = this.uni, W = this.size.x, H = this.size.y;
@@ -490,12 +511,25 @@ function inScene(o) {
   for (let p = o; p; p = p.parent) if (p.isScene) return true;
   return false;
 }
+let _maxAnisotropy = 1;
 function tagMesh(o) {
   if (!o.isMesh || o.userData.fxTagged) return;
   o.userData.fxTagged = true;
   const m = Array.isArray(o.material) ? o.material[0] : o.material;
-  // MSAA + alpha-to-coverage turns hard alpha-tested edges (leaves, fences, rails) into smooth ones
-  for (const mm of Array.isArray(o.material) ? o.material : [o.material]) if (mm && mm.alphaTest > 0 && !mm.isShaderMaterial && !mm.transparent) mm.alphaToCoverage = true;
+  // Better oblique road/terrain texture clarity, capped to the actual device GPU limit.
+  const maps = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap'];
+  for (const mm of Array.isArray(o.material) ? o.material : [o.material]) {
+    if (!mm) continue;
+    for (const key of maps) {
+      const tex = mm[key];
+      if (tex?.isTexture && tex.anisotropy < _maxAnisotropy) {
+        tex.anisotropy = _maxAnisotropy;
+        tex.needsUpdate = true;
+      }
+    }
+    // MSAA + alpha-to-coverage smooths hard alpha-tested leaves, fences and rails.
+    if (mm.alphaTest > 0 && !mm.isShaderMaterial && !mm.transparent) mm.alphaToCoverage = true;
+  }
   if (!m || m.isShaderMaterial && !m.lights) return;
   if (LIT(m) && !o.userData.noShadowRecv) o.receiveShadow = true;
   if (underCast(o) && !m.transparent && !o.userData.noShadowCast && o.renderOrder >= 0) o.castShadow = true;
@@ -508,7 +542,10 @@ export function markCaster(root) {
 }
 let _hooked = false;
 // patch Object3D.add once: any subtree attached to a Scene gets tagged before its first render
-export function installShadowTagging() {
+export function installShadowTagging(renderer = null) {
+  if (renderer?.capabilities?.getMaxAnisotropy) {
+    _maxAnisotropy = Math.max(1, Math.min(renderer.capabilities.getMaxAnisotropy(), 8));
+  }
   if (_hooked) return;
   _hooked = true;
   const add = THREE.Object3D.prototype.add;
