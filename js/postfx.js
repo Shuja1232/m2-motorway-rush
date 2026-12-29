@@ -273,7 +273,7 @@ export class PostFX {
       this.rtAO = half(W / 2, H / 2);
       this.rtAO2 = half(W / 2, H / 2);
     }
-    this.bloomN = this.touch ? 4 : q === 'extreme' ? 6 : q === 'ultra' ? 6 : q === 'high' ? 5 : 4;
+    this.bloomN = this.touch ? 2 : q === 'extreme' ? 6 : q === 'ultra' ? 6 : q === 'high' ? 5 : 4;
     this.rtB = [];
     for (let i = 0; i < this.bloomN; i++) this.rtB.push(half(W / 2 ** (i + 1), H / 2 ** (i + 1)));
     if (q === 'low') this.rtLdr = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -419,7 +419,13 @@ export class PostFX {
     // never toggle castShadow (it changes the light hash and recompiles every program): fade the shadow out instead
     if (this.sun) this.sun.shadow.intensity = sunUp ? (this.sunShadowK ?? 1) : 0;
     let placed = false;
-    if (sunUp) { this._shadowPlace(); placed = true; r.shadowMap.needsUpdate = true; }
+    if (sunUp) {
+      this._shadowPlace();
+      placed = true;
+      // Mobile: refresh the 1024px sun shadow every other frame. This halves the
+      // expensive shadow-scene pass while keeping moving shadows visually stable.
+      r.shadowMap.needsUpdate = !this.touch || (this.frame % 2 === 0);
+    }
     this.u.exposure.value = exposure ?? r.toneMappingExposure;
     if (this.quality === 'min') {
       r.setRenderTarget(null);
