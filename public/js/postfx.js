@@ -292,7 +292,8 @@ export class PostFX {
     if (q === this.quality) { this.visual = QUALITY[q]; return; }
     this.quality = q;
     this.visual = QUALITY[q];
-    this.shadowsOn = q !== 'min';
+    this.shadowsOn = q !== 'min' && !this.touch;
+    this.renderer.shadowMap.enabled = !this.touch && q !== 'min';
     this.lastQ = null; // force render targets and shadow budget to be rebuilt on the next frame
     if (q === 'min') this._free();
   }
