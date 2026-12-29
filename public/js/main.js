@@ -1957,7 +1957,7 @@ function perf(rdt) {
 showMenu();
 (async () => {
   // real .glb car models listed in /models/models.json (optional) must be ready before any car is built
-  const n = await loadModels(getModel, (i, total) => setStatus(`Loading 3D car models… ${i}/${total}`));
+  const n = await loadModels(getModel, (i, total) => setStatus(`Loading 3D car models… ${i}/${total}`), { touch: TOUCH, playerVehicle: profile.vehicle });
   const done = n ? `${n} real 3D car model${n > 1 ? 's' : ''} loaded.` : '';
   setStatus(done);
   // the menu panel has no room for a permanent status line on 720 px screens: clear the success note after a while
