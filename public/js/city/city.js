@@ -108,6 +108,7 @@ function spawn(sp) {
 }
 
 // ---------------------------------------------------------------- input
+if (TOUCH) $('touch').classList.remove('hidden');
 initInput((code) => {
   sound.init();
   if (code === 'KeyC') S.camMode = nextCamMode(S.camMode);

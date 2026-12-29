@@ -1,0 +1,39 @@
+# Rebuilds the static (solo play) game and publishes it to the gh-pages branch.
+name: Publish game to GitHub Pages
+on:
+  push:
+    branches: [feature/reverse-and-graphics]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node tools/build-static.mjs "$RUNNER_TEMP/site"
+      - name: Commit the build to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --depth 1 --branch gh-pages "$url" "$RUNNER_TEMP/pages"
+          cd "$RUNNER_TEMP/pages"
+          git rm -rqf .
+          cp -a "$RUNNER_TEMP/site/." .
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -qm "Publish ${GITHUB_SHA}"
+          git push origin gh-pages
+          # pushes made with the workflow token don't start a Pages build by themselves
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds"

@@ -17,3 +17,15 @@ for (const f of fs.readdirSync(out, { recursive: true })) {
   if (/\.(js|html)$/.test(f)) edit(file, (s) => s.replace(/(["'`])\/(models|assets|vendor|js|css)\//g, '$1./$2/'));
   else if (f.endsWith('.css')) edit(file, (s) => s.replace(/url\((["']?)\/(assets|models)\//g, 'url($1../$2/'));
 }
+
+// page links (Free Roam, Driving Test, back to menu) must stay inside the sub-path too
+for (const f of fs.readdirSync(out, { recursive: true })) {
+  if (f.startsWith('vendor') || !/\.(js|html)$/.test(f)) continue;
+  edit(path.join(out, f), (s) => s
+    .replace(/(["'])\/(city|test)\.html/g, '$1./$2.html')
+    .replace(/href="\/"/g, 'href="./"')
+    .replace(/location\.href = '\/'/g, "location.href = './'"));
+}
+// no game server on a static host: offer solo modes only
+edit(path.join(out, 'index.html'), (s) => s.replace('</head>', '<style>#gm-mp,#gm-mp-panel{display:none!important}</style>\n</head>'));
+edit(path.join(out, 'test.html'), (s) => s.replace('</head>', '<style>#mp-box,.section-label:has(+ #mp-box){display:none!important}</style>\n</head>'));
