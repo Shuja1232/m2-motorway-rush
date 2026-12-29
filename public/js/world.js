@@ -869,7 +869,7 @@ export class World {
         const z = -LEN / 2 + (LEN * j) / SEG;
         for (const [x, y] of profile) {
           P.push(x, y, z);
-          U.push((z + LEN / 2) / 1.5, y / 0.2);
+          U.push(j / SEG, y / 0.2); // map.repeat supplies the 1.5 m concrete texture tiling
         }
       }
       const n = profile.length;
