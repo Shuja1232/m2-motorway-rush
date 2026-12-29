@@ -258,7 +258,9 @@ export class PostFX {
     this.uni.res.value.set(W, H);
     this.uni.full.value.set(W, H);
     if (q === 'min') return;
-    const premium = q === 'high' || q === 'ultra' || q === 'extreme';
+    // Mobile Safari: avoid multisampled HDR + full-resolution AO buffers; these are
+    // disproportionately expensive under iOS WebGL memory limits.
+    const premium = !this.touch && (q === 'high' || q === 'ultra' || q === 'extreme');
     const msaa = premium ? 4 : 0;
     const depth = new THREE.DepthTexture(W, H);
     depth.type = THREE.FloatType; // 32-bit float depth: 24-bit steps made the AO band the flat road (dark stripes across the lanes)
@@ -271,12 +273,12 @@ export class PostFX {
       this.rtAO = half(W / 2, H / 2);
       this.rtAO2 = half(W / 2, H / 2);
     }
-    this.bloomN = q === 'extreme' ? 6 : q === 'ultra' ? 6 : q === 'high' ? 5 : 4;
+    this.bloomN = this.touch ? 4 : q === 'extreme' ? 6 : q === 'ultra' ? 6 : q === 'high' ? 5 : 4;
     this.rtB = [];
     for (let i = 0; i < this.bloomN; i++) this.rtB.push(half(W / 2 ** (i + 1), H / 2 ** (i + 1)));
     if (q === 'low') this.rtLdr = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.fxaaU.resolution.value.set(1 / W, 1 / H);
-    this.shadowSize(q === 'extreme' ? 3072 : q === 'ultra' ? 2560 : q === 'high' ? 2048 : 1024);
+    this.shadowSize(this.touch ? 1024 : q === 'extreme' ? 3072 : q === 'ultra' ? 2560 : q === 'high' ? 2048 : 1024);
   }
   _free() {
     for (const t of [this.rtScene, this.rtAO, this.rtAO2, this.rtLdr, ...(this.rtB || [])]) t?.dispose();
