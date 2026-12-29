@@ -37,7 +37,8 @@ const DEFAULTS = {
   // noise floor (real m): soft-shrinks DSM noise (trees, buildings, canals) away; the Punjab plains stay dead flat
   noisePlains: 25, noiseHills: 6, plainsEndKm: [194, 204], // real km where the floor drops from plains to hills
   chunkRows: 48, // grid rows per chunk (x 125 m = 6 real km)
-  ahead: 3900, behind: 450, // game m streamed ahead of / behind the camera (behind >= 2450 with groundCut)
+  ahead: 3900, behind: 450, // game m streamed ahead of / behind the camera (world.js sets a device-aware horizon) 
+  mountainFar: 5600, // maximum mountain-haze distance; world.js lowers this on touch devices
   lod: [1500, 2800], // game m: every row nearer than lod[0], every 2nd row nearer than lod[1], every 4th beyond
   // Far bend (game m ahead of the camera): bend.js's curve * dz^2 is used exactly up to farBend[0] (past the end of
   // world.js's 1250 m road strip, where the ground plane is already fogged); beyond, the sideways bend saturates
@@ -60,9 +61,11 @@ const v3 = (a) => `vec3(${a.map((v) => v.toFixed(4)).join(',')})`;
 // Mountain haze per weather: near = multiple of the scene's fogNear, far = game m where hills are fully hazed,
 // h = game m of altitude at which the haze has fully switched from the ground fog to the mountain haze.
 const HAZE = {
-  day: { near: 2.0, far: 3600, h: 22 },
-  sunset: { near: 2.0, far: 3300, h: 22 },
-  night: { near: 2.0, far: 2300, h: 22 },
+  // Let the real DEM mountain silhouettes survive farther into the horizon.
+  // The near ground still uses scene fog; this is only the altitude-weighted mountain haze.
+  day: { near: 2.0, far: 5600, h: 22 },
+  sunset: { near: 2.0, far: 4700, h: 22 },
+  night: { near: 2.0, far: 2900, h: 22 },
   fog: { near: 1.0, far: 165, h: 22 }, // dhund: the hills vanish like everything else
 };
 
@@ -426,7 +429,9 @@ export class Terrain {
   /** Mountain haze for a weather key (day / sunset / night / fog) or an explicit { near, far, h }. */
   setWeather(key) {
     const h = typeof key === 'object' ? key : HAZE[key] || HAZE.day;
-    this.U.uTFog.value.set(h.near, h.far, h.h);
+    // Cap the mountain horizon per device: desktop gets the longer view, touch devices
+    // keep a smaller terrain working set for iPad/iPhone memory and frame-time stability.
+    this.U.uTFog.value.set(h.near, Math.min(h.far, this.o.mountainFar ?? h.far), h.h);
   }
 
   // ---------------------------------------------------------------- chunks
