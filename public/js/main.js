@@ -46,12 +46,14 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPrefe
 // Graphics presets use a pixel budget as well as a DPR ceiling. This keeps the
 // HDR/depth/AO buffers inside a sensible memory budget on iPad Safari.
 const GFX = {
-  auto:    [TOUCH ? 1.5 : 2, null, 3200000],
-  low:     [1, 'min', 1600000],
-  medium:  [1.5, 'low', 3000000],
-  high:    [2, 'high', 4200000],
-  ultra:   [2.5, 'ultra', 5200000],
-  extreme: [2.75, 'extreme', 6200000],
+  // iPad/iPhone Safari has a tighter WebGL memory ceiling than desktop browsers.
+  // Keep mobile render targets modest; desktop keeps the full quality ladder.
+  auto:    TOUCH ? [1.15, 'low', 1800000] : [2, null, 3200000],
+  low:     TOUCH ? [0.85, 'min', 1000000] : [1, 'min', 1600000],
+  medium:  TOUCH ? [1.0, 'low', 1400000] : [1.5, 'low', 3000000],
+  high:    TOUCH ? [1.1, 'high', 1800000] : [2, 'high', 4200000],
+  ultra:   TOUCH ? [1.2, 'ultra', 2000000] : [2.5, 'ultra', 5200000],
+  extreme: TOUCH ? [1.25, 'extreme', 2200000] : [2.75, 'extreme', 6200000],
 };
 let gfx = 'auto';
 try { if (GFX[localStorage.getItem('m2-gfx')]) gfx = localStorage.getItem('m2-gfx'); } catch {}
@@ -1970,10 +1972,15 @@ showMenu();
     roadBend.fn = (km) => [rp.bendAt(km, ROAD_BEND.h, 0)[0], 0];
   } catch (e) { console.warn('[road] profile unavailable, using the fallback curve', e.message); }
   const coreP = People.loadPeople('core'); // [people] background, ~4.5 MB core then the rest
-  coreP.then(() => setTimeout(() => People.loadPeople('more').then(() => warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: false })), 3000)); // [render] + warm the late people
+  // On touch devices, do not launch a second shader warm-up while the first one is still settling.
+  coreP.then(() => setTimeout(() => People.loadPeople('more').then(() => {
+    if (!TOUCH) return warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: false });
+  }), 3000)); // [render] late people: desktop-only warm-up
   startAttract();
   requestAnimationFrame(frame);
-  coreP.then(() => warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds() }).then(() => { fx.warmed = true; })); // [render] compile every shader the race will need while the menu shows
+  // Compiling every traffic/player vehicle at once causes a large GPU-memory spike in iPad Safari.
+  // Mobile warms only the core people and the lightweight post-FX pipeline.
+  coreP.then(() => warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: !TOUCH }).then(() => { fx.warmed = true; }));
 })();
 window.__m2 = { S, net, traffic, world, camera, effects, beginRace, remotes, cockpit, police }; // [cockpit] + cockpit, [police] + police
 window.__m2.fx = fx; // [render]
