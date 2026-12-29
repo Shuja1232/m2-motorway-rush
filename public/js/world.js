@@ -855,9 +855,36 @@ export class World {
       curbMat.color.setRGB(k.r / TEXM.concrete[0], k.g / TEXM.concrete[1], k.b / TEXM.concrete[2]);
       curbMat.needsUpdate = true;
     });
+    // Low chamfered concrete kerbs at both edges of the grass median. The bevelled profile
+    // catches light naturally and avoids the sharp, oversized rectangular blocks of the old boxes.
+    // Keep the same longitudinal segmentation as the road so the bend/elevation shader stays aligned.
+    const curbGeo = () => {
+      const profile = [
+        [-0.12, 0.00], [-0.12, 0.11], [-0.075, 0.20],
+        [0.075, 0.20], [0.12, 0.11], [0.12, 0.00],
+      ];
+      const P = [], I = [];
+      for (let j = 0; j <= SEG; j++) {
+        const z = -LEN / 2 + (LEN * j) / SEG;
+        for (const [x, y] of profile) P.push(x, y, z);
+      }
+      const n = profile.length;
+      for (let j = 0; j < SEG; j++) {
+        for (let k = 0; k < n; k++) {
+          const a = j * n + k, b = j * n + (k + 1) % n, d = a + n, e = b + n;
+          I.push(a, b, d, b, e, d);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      return g;
+    };
     const curbs = [-1, 1].map((s) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.32, LEN, 1, 1, SEG), curbMat);
-      m.position.set(s * (MEDIAN_HALF - 0.05), 0.16, 0);
+      const m = new THREE.Mesh(curbGeo(), curbMat);
+      m.position.set(s * (MEDIAN_HALF - 0.05), 0, 0);
+      m.frustumCulled = false;
       return m;
     });
     // [wheels] real W-beam guardrails, end terminals, Jersey barrier, ROW fence, km posts (barriers.js) replace the flat rail strips
