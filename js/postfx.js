@@ -292,7 +292,8 @@ export class PostFX {
     if (q === this.quality) { this.visual = QUALITY[q]; return; }
     this.quality = q;
     this.visual = QUALITY[q];
-    this.shadowsOn = q !== 'min';
+    this.shadowsOn = q !== 'min' && !this.touch;
+    this.renderer.shadowMap.enabled = !this.touch && q !== 'min';
     this.lastQ = null; // force render targets and shadow budget to be rebuilt on the next frame
     if (q === 'min') this._free();
   }
@@ -337,7 +338,9 @@ export class PostFX {
 
   // ------------------------------------------------------------------ shadows
   _shadowInit() {
-    this.shadowsOn = true;
+    // iOS Safari's WebGL shadow-map path can corrupt lit meshes after sustained rendering.
+    // Keep stable ambient/day lighting on touch devices; desktop retains full sun shadows.
+    this.shadowsOn = !this.touch;
     this.sun = null;
     this._d = new THREE.Vector3();
     this._t = new THREE.Vector3();
@@ -350,14 +353,14 @@ export class PostFX {
   bindSun(light) {
     this.sun = light;
     const sh = light.shadow;
-    light.castShadow = true;
+    light.castShadow = !this.touch;
     sh.bias = -0.00035;
     sh.normalBias = 0.04;
     sh.radius = 2.2;
     const c = sh.camera;
     c.left = -42; c.right = 42; c.top = 58; c.bottom = -58; c.near = 1; c.far = 360;
     c.updateProjectionMatrix();
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.touch;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // we refresh it once per frame (the cockpit mirror pass must not redo it)
     this.shadowSize(this.lastQ && this.quality !== 'high' ? 1024 : 2048);
@@ -417,9 +420,9 @@ export class PostFX {
     // shadows (once per frame, camera-following)
     const sunUp = this.sun && this.shadowsOn && this.sun.intensity > 0.05 && this.sun.position.y > 2;
     // never toggle castShadow (it changes the light hash and recompiles every program): fade the shadow out instead
-    if (this.sun) this.sun.shadow.intensity = sunUp ? (this.sunShadowK ?? 1) : 0;
+    if (this.sun) this.sun.shadow.intensity = (sunUp && !this.touch) ? (this.sunShadowK ?? 1) : 0;
     let placed = false;
-    if (sunUp) {
+    if (sunUp && !this.touch) {
       this._shadowPlace();
       placed = true;
       // Mobile: refresh the 1024px sun shadow every other frame. This halves the

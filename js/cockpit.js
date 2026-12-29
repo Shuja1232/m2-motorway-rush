@@ -338,11 +338,11 @@ export class Cockpit {
     this.fill = new THREE.AmbientLight(0xaab4c8, 0.18);
     this.iscene.add(this.hemi, this.sun, this.fill);
     this.icam = new THREE.PerspectiveCamera(60, 1, 0.03, 40);
-    this.rt = new THREE.WebGLRenderTarget(512, 160, { samples: 0 }); // [cockpit2] one wide rear view; rear-view + side mirrors window it (UVs flipped in mirrorGeo)
+    this.rt = new THREE.WebGLRenderTarget(256, 80, { samples: 0 }); // [cockpit2] one wide rear view; rear-view + side mirrors window it (UVs flipped in mirrorGeo)
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
     this.rt.texture.anisotropy = 8;
     loadInteriorGlb().catch(() => {}); // warm the cache
-    this.mcam = new THREE.PerspectiveCamera(24, 512 / 160, 0.4, 320);
+    this.mcam = new THREE.PerspectiveCamera(24, 256 / 80, 0.4, 320);
     this.frame = 0;
     this.t = 0;
     this.look = 0;
@@ -828,7 +828,7 @@ export class Cockpit {
     this.cl.intensity = night ? 0.9 : 0;
     if (this.mats) { this.mats.roof.emissiveIntensity = this.mats.pillar.emissiveIntensity = night ? 0.04 : 0.5; } // [cockpit2] fake bounce light only by day
     // rear-view mirror: the world looking backwards, every other frame
-    if (this.frame % 3 === 0) {
+    if (this.frame % (renderer.capabilities.isWebGL2 ? 4 : 5) === 0) {
       _m.compose(_v.set(this.bike ? 0 : -this.eye.x * 0 + 0, this.eye.y + 0.05, this.eye.z + (this.bike ? 0.6 : 0.5)), _q.setFromEuler(_e.set(0.0, Math.PI, 0)), _one);
       _m.premultiply(model.matrixWorld);
       _m.decompose(this.mcam.position, this.mcam.quaternion, _b);
