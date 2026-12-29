@@ -872,7 +872,7 @@ export class World {
       for (let j = 0; j < SEG; j++) {
         for (let k = 0; k < n; k++) {
           const a = j * n + k, b = j * n + (k + 1) % n, d = a + n, e = b + n;
-          I.push(a, b, d, b, e, d);
+          I.push(a, d, b, b, d, e); // outward-facing normals (top points up)
         }
       }
       const g = new THREE.BufferGeometry();
