@@ -30,6 +30,19 @@ export function makeRoadProfile(p) {
     lengthKm: p.lengthKm,
     /** horizontal curvature, 1/m, + = right turn northbound */
     curvAt: (km) => lerpArr(curv, step, km),
+    /** Smoothed curve-speed target (m/s): use a short look-around window so raw survey noise
+     *  cannot make the car brake sharply at individual 25 m samples. */
+    curveSpeedAt(km) {
+      let weighted = 0, weights = 0;
+      for (let j = -8; j <= 8; j++) {
+        const w = 9 - Math.abs(j);
+        weighted += Math.abs(lerpArr(curv, step, km + j * step)) * w;
+        weights += w;
+      }
+      const k = weighted / weights;
+      if (k < 0.00012) return 31.5; // open motorway: about 113 km/h
+      return Math.max(17, Math.min(31.5, Math.sqrt(2.35 / k)));
+    },
     /** road elevation, m above sea level */
     elevAt: (km) => lerpArr(elev, step, km),
     /** grade dz/ds (0.05 = 5 % uphill northbound) */
@@ -43,7 +56,7 @@ export function makeRoadProfile(p) {
     },
     /** curveU values (game units) for a camera at this km. hScale/vScale multiply the real-shape bend
      *  (1 = real curve radius / real grade); the result is soft-clamped so hairpins can't fold the world. */
-    bendAt(km, hScale = 1, vScale = 1, maxX = Math.min(p.bend.softClampX, 1.5e-4), maxY = Math.min(p.bend.softClampY, 4e-5)) {
+    bendAt(km, hScale = 1, vScale = 1, maxX = Math.min(p.bend.softClampX, 1.8e-4), maxY = Math.min(p.bend.softClampY, 4e-5)) {
       // triangle-weighted average over ±1.6 km: the curved world eases between bends instead of snapping/warping,
       // and the tighter clamps (≈150 m sideways / 40 m lift at 1 km ahead) stop the road shooting into the sky
       let sx = 0, sy = 0, sw = 0;
