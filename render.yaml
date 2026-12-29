@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: m2-motorway-rush
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
