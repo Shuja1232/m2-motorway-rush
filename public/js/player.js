@@ -83,6 +83,7 @@ export class Player {
     this.yaw = this.lean = this.pitch = 0;
     this.free = false; // [free] true = free driving (real steering, reverse) inside a service area
     this.sv = 0; // [free] signed speed in free mode (negative = reversing)
+    this.revGear = this.revArmed = this.reversing = false;
     this.crashed = false;
     this.rb = null; // [damage]
     showLooks(this.view, true);
@@ -115,7 +116,9 @@ export class Player {
     if (this.alwaysFree) { if (!this.free) this._enterFree(); } // [city] free roam: real steering everywhere
     else if (!this.free && inArea && this.x < FREE_ENTER_X) this._enterFree();
     else if (this.free && (!inArea || (this.x > FREE_EXIT_X && this.sv > 2 && Math.abs(this.yaw) < 0.3))) this._exitFree();
+    this._selectGear(inp, this.free ? this.sv : this.reversing ? -this.speed : this.speed);
     if (this.free) return this._freeUpdate(dt, inp, top, nitroOn, dmAcc);
+    if (this.revGear || this.reversing) return this._reverseUpdate(dt, inp, dm);
     const v = this.speed;
     let a = 0;
     if (inp.throttle > 0) a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(v / top, 2.2)) * inp.throttle;
@@ -163,6 +166,45 @@ export class Player {
     this._tail(dt, inp, dm);
   }
 
+  // Reverse is only selected by a fresh press of the brake while stopped: the press that brought the car to a
+  // halt never rolls it backwards. Throttle selects forward again once the car has stopped.
+  _selectGear(inp, v) {
+    const stopped = Math.abs(v) <= 0.3;
+    if (inp.hold) { this.revGear = this.revArmed = false; return; }
+    if (stopped && inp.throttle > 0) this.revGear = false;
+    if (stopped && inp.brake > 0 && this.revArmed) this.revGear = true;
+    this.revArmed = stopped && !(inp.brake > 0);
+  }
+
+  // straight-road reversing: the brake pedal drives backwards, the throttle brakes
+  _reverseUpdate(dt, inp, dm) {
+    const s = this.spec, max = this.isHorse ? 2.5 : 5.5;
+    let back = this.reversing ? this.speed : 0; // m/s backwards
+    let a = -(0.6 + back * 0.05);
+    if (this.revGear && inp.brake > 0) a += (s.accel * 0.6 + 0.6) * inp.brake * Math.max(0, 1 - (back / max) ** 2);
+    if (inp.throttle > 0) a -= s.brake * inp.throttle;
+    back = clamp(back + a * dt, 0, max);
+    this.speed = back;
+    this.reversing = back > 0.05;
+    this.accel = -a;
+    const tgt = inp.steer * 2.2 * Math.min(1, back / 3);
+    this.vx += (tgt - this.vx) * Math.min(1, dt * 7);
+    this.x += this.vx * dt;
+    this.z = Math.min(this.z + back * dt, this.maxZ ?? Infinity);
+    let minX = PLAYER_MIN_X + this.hw, maxX = PLAYER_MAX_X - this.hw;
+    const rl = this.limitX && this.limitX(this.x, this.z, this.hw);
+    if (rl) (minX = rl[0]), (maxX = rl[1]);
+    this.scrape = this.x < minX ? -1 : this.x > maxX ? 1 : 0;
+    this.x = clamp(this.x, minX, maxX);
+    this.rumble = 0;
+    this.onShoulder = this.x < -13.6;
+    this.yaw = Math.atan2(this.vx, Math.max(back, 4)) * 0.9;
+    this.lean *= Math.exp(-dt * 8);
+    this.pitch *= Math.exp(-dt * 5);
+    this.braking = back > 0.3 && inp.throttle > 0;
+    this._tail(dt, inp, dm);
+  }
+
   // gearbox, rpm, pose, wheels: shared by lane mode and free mode
   _tail(dt, inp, dm) {
     const s = this.spec;
@@ -174,13 +216,13 @@ export class Player {
     this.rpm = this.speed < 0.5 ? (inp.throttle ? 0.45 : 0.15) : clamp(0.25 + (0.75 * (f - G[g - 1])) / (G[g] - G[g - 1]), 0.2, 1.05);
     this.apply();
     this.view.tick?.(dt, this.speed, this); // [horse] gait animation + rider
-    rollWheels(this.view, this.free ? this.sv : this.speed, dt, steerAngle(inp.steer, this.speed), dm > 0.45 ? (this.dmgPull || 1) * Math.min(1, (dm - 0.45) * 2) : 0); // [wheels]
+    rollWheels(this.view, this.free ? this.sv : this.reversing ? -this.speed : this.speed, dt, steerAngle(inp.steer, this.speed), dm > 0.45 ? (this.dmgPull || 1) * Math.min(1, (dm - 0.45) * 2) : 0); // [wheels]
   }
 
   // [free] ------------------------------------------------------------ free driving in service areas
   _enterFree() {
     this.free = true;
-    this.sv = this.speed;
+    this.sv = this.reversing ? -this.speed : this.speed;
     this.yaw = -Math.atan2(this.vx, Math.max(this.speed, 4));
   }
   _exitFree() {
@@ -195,16 +237,14 @@ export class Player {
     const s = this.spec, dm = this.dmg || 0;
     let v = this.sv, a = 0;
     const REV_MAX = this.isHorse ? 2.5 : 5.5;
-    const fwd = v > 0.3 || (v >= -0.3 && inp.throttle > 0);
+    const fwd = v > 0.3 || (v >= -0.3 && !this.revGear);
     if (inp.throttle > 0) {
       if (v < -0.3) a += s.brake * inp.throttle; // throttle while reversing = brake first
       else a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(Math.max(0, v) / top, 2.2)) * inp.throttle;
     }
-    // stopped: keep holding brake for half a second to engage reverse (never when the game holds the car: pump, police)
-    this.revT = inp.brake > 0 && !inp.hold && v <= 0.3 ? (this.revT || 0) + dt : 0;
     if (inp.brake > 0) {
       if (v > 0.3) a -= s.brake * inp.brake;
-      else if (this.revT > 0.5 || v < -0.3) a -= s.accel * 0.6 * inp.brake * Math.max(0, 1 - Math.pow(-v / REV_MAX, 2));
+      else if (this.revGear) a -= (s.accel * 0.6 + 0.6) * inp.brake * Math.max(0, 1 - Math.pow(Math.min(1, -v / REV_MAX), 2));
       else if (v > 0) a -= s.brake * inp.brake;
     }
     a -= Math.sign(v) * (0.25 + v * v * 0.00012);
@@ -212,7 +252,7 @@ export class Player {
     if (!inp.throttle && !inp.brake && Math.abs(v) < 0.4) (v = 0), (a = 0);
     v += a * dt;
     if (fwd && v < 0 && !(inp.brake > 0)) v = 0; // coasting never turns into reversing
-    if (v < 0 && v > -0.3 && !(this.revT > 0.5)) v = 0; // braking to a stop stops (no creep back)
+    if (v < 0 && v > -0.3 && !this.revGear) v = 0; // braking to a stop stops (no creep back)
     this.accel = a;
     // steering: big lock at walking pace, little at speed (stable on the slip road)
     const wb = this.isBike || this.isHorse ? 1.4 : Math.max(2.2, this.hl * 1.25);

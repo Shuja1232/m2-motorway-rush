@@ -640,7 +640,7 @@ export class World {
     this.texLoader.load(TEX_DIR + name + '.jpg', (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.anisotropy = Math.min(4, this.maxAniso); // detail averages out at grazing angles anyway
+      t.anisotropy = Math.min(8, this.maxAniso); // keeps road and ground detail sharp at grazing angles
       u.value = t;
       ph.dispose();
       for (const cb of u.ready) cb(t);

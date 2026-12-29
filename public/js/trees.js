@@ -488,7 +488,7 @@ function twigTexture(kind, spec) {
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return { tex, mean: new THREE.Color().setRGB(mean[0] / 255, mean[1] / 255, mean[2] / 255, THREE.SRGBColorSpace) };
 }
@@ -516,7 +516,7 @@ function barkTexture(name, col) {
   } else t = new THREE.DataTexture(new Uint8Array([...col.slice(0, 3), 255]), 1, 1);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   t.needsUpdate = true;
   return t;
 }

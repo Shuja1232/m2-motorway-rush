@@ -43,7 +43,12 @@ const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
 // ------------------------------------------------------------------ renderer & scene
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !TOUCH, powerPreference: 'high-performance' });
-let pixelRatio = Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2);
+// Graphics setting: auto adapts to the frame rate; the others are fixed. [max pixel ratio, render pipeline]
+const GFX = { auto: [TOUCH ? 1.5 : 2, null], low: [1, 'min'], medium: [1.5, 'low'], high: [2, 'high'], ultra: [2.5, 'high'] };
+let gfx = 'auto';
+try { if (GFX[localStorage.getItem('m2-gfx')]) gfx = localStorage.getItem('m2-gfx'); } catch {}
+const maxRatio = () => Math.min(devicePixelRatio || 1, GFX[gfx][0]);
+let pixelRatio = maxRatio();
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
@@ -63,6 +68,24 @@ const world = new World(scene, renderer);
 const grass = new Grass(scene, { rivers: RIVER_U, rest: RAIL_GAPS, touch: TOUCH }); // [scenery] roadside grass
 const fx = new PostFX(renderer, scene, camera, { touch: TOUCH }); // [render] AA, AO, bloom, grade, shadows
 fx.bindSun(world.sun); // [render]
+const autoQuality = fx.quality;
+function applyGfx() {
+  pixelRatio = maxRatio();
+  renderer.setPixelRatio(pixelRatio);
+  resize();
+  fx.topQ = null;
+  fx.fails = {};
+  fx.setQuality(GFX[gfx][1] || autoQuality);
+  $('btn-gfx').textContent = 'GFX ' + gfx.toUpperCase();
+}
+$('btn-gfx').addEventListener('click', (e) => {
+  const keys = Object.keys(GFX);
+  gfx = keys[(keys.indexOf(gfx) + 1) % keys.length];
+  try { localStorage.setItem('m2-gfx', gfx); } catch {}
+  applyGfx();
+  e.currentTarget.blur(); // so Space (brake) doesn't press the button again
+});
+applyGfx();
 const traffic = new Traffic(scene);
 const ambient = new Ambient(scene); // [people] villagers, horse riders, street dogs beyond the fence
 const effects = new Effects(scene);
@@ -75,7 +98,7 @@ const hud = new UI.Hud();
 const cockpit = new Cockpit(scene, renderer, world); // [cockpit]
 
 const SPOT = BEAM; // [integrate] dipped-beam headlight intensities (headlight.js); was { day: 0, sunset: 35, night: 140, fog: 60 }
-const FINISH_INPUT = { throttle: 0, brake: 0.3, steer: 0, nitro: false, horn: false };
+const FINISH_INPUT = { throttle: 0, brake: 0.3, steer: 0, nitro: false, horn: false, hold: true };
 const EXHAUST = {
   truck: { pipes: [[1.05, 2.95, -2.5]], dark: true, stack: true, size: 0.32 },
   tanker: { pipes: [[1.05, 2.95, -2.95]], dark: true, stack: true, size: 0.32 },
@@ -513,6 +536,7 @@ function beginRace(race, wrecks, spectate) {
     S.camX = S.player.x;
     S.player.limitX = (x, z, hw) => rest.limitX(x, z, hw); // [rest]
     S.player.freeZone = (z) => rest.freeZone(z); // [free] real steering + reverse inside service areas
+    S.player.maxZ = S.player.z + 40; // can't reverse away behind the start
     S.player.slopeAt = elevSlope; // [elev] gravity on real grades
     S.player.onPave = (x, z) => rest.onPave(x, z); // [free]
     if (!drag) fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest] no fuel/rest stops in drag
@@ -737,7 +761,7 @@ function updateRace(dt, rdt, scale) {
       if (S.restHold) inp = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true }; // [rest] stopped at the pump (hold: no reverse)
       if (S.race?.mode === 'drag') {
         const tx = LANE_X[DRAG.lane] ?? LANE_X[1];
-        inp = { ...inp, steer: clamp((tx - p.x) * 0.55, -1, 1) };
+        inp = { ...inp, steer: clamp((tx - p.x) * 0.55, -1, 1), hold: true }; // no reverse on the drag strip
       }
       p.update(dt, inp, cx);
       fuel.update(dt, p, inp, hud); // [rest]
@@ -1037,7 +1061,7 @@ function collide(p) {
     if (Math.abs(o.z - p.z) > p.hl + o.hl + 1 || Math.abs(o.x - p.x) > p.hw + o.hw + 1) continue;
     const hit = obb(p.x, p.z, p.yaw, p.hw, p.hl, o.x, o.z, o.yaw || 0, o.hw, o.hl);
     if (!hit) continue;
-    const rvx = p.vx, rvz = -p.speed + (o.speed || 0);
+    const rvx = p.vx, rvz = (p.reversing ? p.speed : -p.speed) + (o.speed || 0);
     const side = Math.abs(hit.nx) > Math.abs(hit.nz);
     const impact = Math.max(0, -(rvx * hit.nx + rvz * hit.nz)) + (side ? Math.abs(rvz) * 0.12 : 0);
     if (o.kind === 'dog') {
@@ -1069,7 +1093,8 @@ function hardHit(p, o, hit, impact, side) {
     p.speed *= 0.9;
   } else {
     p.z += hit.nz * (hit.depth + 0.03);
-    if (hit.nz > 0) p.speed = Math.max(0, Math.min(p.speed, (o.speed || 0) * 0.6));
+    if (p.reversing) p.speed = 0; // backed into something: stop
+    else if (hit.nz > 0) p.speed = Math.max(0, Math.min(p.speed, (o.speed || 0) * 0.6));
     else p.speed = Math.max(p.speed, (o.speed || 0) + 1.5);
   }
   S.combo = 0;
@@ -1273,7 +1298,8 @@ function bump(p, o, hit, impact, side) {
     p.speed *= 0.985;
   } else {
     p.z += hit.nz * (hit.depth + 0.02);
-    if (hit.nz > 0) p.speed = Math.max(0, Math.min(p.speed, (o.speed || 0) - 1 - impact * 0.3));
+    if (p.reversing) p.speed = 0; // backed into something: stop
+    else if (hit.nz > 0) p.speed = Math.max(0, Math.min(p.speed, (o.speed || 0) - 1 - impact * 0.3));
     else p.speed = Math.max(p.speed, (o.speed || 0) + 1.5);
   }
   if (S.bumpT > 0) return;
@@ -1900,7 +1926,13 @@ function perf(rdt) {
   if (perfAcc < 4) return;
   const fps = perfN / perfAcc;
   perfAcc = perfN = 0;
-  if (fps < 42 && pixelRatio > 1) {
+  if (gfx !== 'auto') return;
+  // recover sharpness after a temporary slowdown (the ratio used to drop and never come back)
+  if (fps >= 56 && pixelRatio < maxRatio()) {
+    pixelRatio = Math.min(maxRatio(), pixelRatio + 0.25);
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+  } else if (fps < 42 && pixelRatio > 1) {
     pixelRatio = Math.max(1, pixelRatio - 0.25);
     renderer.setPixelRatio(pixelRatio);
     resize();

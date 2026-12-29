@@ -156,7 +156,7 @@ class Gauges {
     this.c = this.cv.getContext('2d');
     this.tex = new THREE.CanvasTexture(this.cv);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 8;
     this.mat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: this.tex, emissiveIntensity: 1, roughness: 0.12, metalness: 0, envMapIntensity: 0.5 });
     this.k = 0;
     this.odo = 18420 + Math.random() * 60000;
@@ -340,7 +340,7 @@ export class Cockpit {
     this.icam = new THREE.PerspectiveCamera(60, 1, 0.03, 40);
     this.rt = new THREE.WebGLRenderTarget(512, 160, { samples: 0 }); // [cockpit2] one wide rear view; rear-view + side mirrors window it (UVs flipped in mirrorGeo)
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
-    this.rt.texture.anisotropy = 4;
+    this.rt.texture.anisotropy = 8;
     loadInteriorGlb().catch(() => {}); // warm the cache
     this.mcam = new THREE.PerspectiveCamera(24, 512 / 160, 0.4, 320);
     this.frame = 0;

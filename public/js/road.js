@@ -21,7 +21,7 @@ function getCutMat() {
   const mk = (f, srgb) => {
     const t = ld.load('assets/textures/' + f);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };

@@ -282,7 +282,7 @@ export class Terrain {
       const tex = loader.load(this.o.texDir + file);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
+      tex.anisotropy = 8;
       return { value: tex };
     };
     this.U.tDirt = get('dirt', 'dirt_aerial.jpg');
