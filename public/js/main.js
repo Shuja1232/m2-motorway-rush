@@ -66,7 +66,8 @@ let pixelRatio = maxRatio();
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
+// The terrain DEM now streams a longer horizon; keep the far plane just beyond it.
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, TOUCH ? 5200 : 6800);
 scene.add(camera);
 
 function resize() {
