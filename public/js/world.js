@@ -812,7 +812,8 @@ export class World {
           // (sealed-crack lines removed: they read as rendering artifacts, especially in the blurred menu backdrop)
           // milled rumble strips outside the left edge line: grooves with a lit lip, 0.5 m pitch
           {
-            float inR = smoothstep( -15.65, -15.5, wx ) * ( 1.0 - smoothstep( -14.3, -14.15, wx ) );
+            // Matching milled rumble strips on both outer shoulders (northbound and southbound).
+            float inR = smoothstep( 14.15, 14.3, aw ) * ( 1.0 - smoothstep( 15.5, 15.65, aw ) );
             float ph = fract( wz / 0.5 );
             float groove = smoothstep( 0.0, 0.05, ph ) * ( 1.0 - smoothstep( 0.2, 0.26, ph ) );
             float lip = smoothstep( 0.24, 0.3, ph ) * ( 1.0 - smoothstep( 0.3, 0.38, ph ) );
